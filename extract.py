@@ -227,6 +227,8 @@ def needs_human(text, appliance, multiple):
         reasons.append("more than one appliance")
     if appliance and appliance.lower() not in SERVICED:
         reasons.append("appliance not serviced (out of scope)")
+    if not appliance:
+        reasons.append("no appliance identified — cannot auto-book")
     # de-dup, keep order
     seen, out = set(), []
     for r in reasons:

@@ -94,7 +94,7 @@ recall on wordings/areas it doesn't know; that gap is what the AI engine closes.
 | problem | keyword → short label (not cooling, leaking, noise, door locked, …) | no symptom match → blank |
 | area | Pune-locality gazetteer, longest match wins ("Karve Nagar" over the decoy) | not in list → blank (not guessed) |
 | preferred_day | weekday / today / tomorrow / parso / kal …; drops negated days ("kal nahi"); blank for "any day", time-only ("morning"), or conflicting days ("thursday or friday") | no clear single day → blank |
-| needs_human | fires on: price/quote question, complaint/refund, cancellation, booking change, safety hazard, out-of-scope appliance, multiple appliances, advice question, B2B/bulk, prompt injection | — |
+| needs_human | fires on: price/quote question, complaint/refund, cancellation, booking change, safety hazard, out-of-scope appliance, multiple appliances, **no appliance identified** (can't auto-book), advice question, B2B/bulk, prompt injection | — |
 
 ## Honesty — per-field score
 

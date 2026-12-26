@@ -34,6 +34,9 @@ mw = extract("do you repair microwaves?")
 check(mw["appliance"] == "microwave" and mw["needs_human"], "microwave named + escalated")
 dw = extract("my dishwasher is leaking, Baner, 5551234567")
 check(dw["appliance"] == "dishwasher" and dw["needs_human"], "dishwasher named + escalated")
+# no appliance identified -> can't auto-book -> human
+na = extract("cooling is not happening, I am free on sunday")
+check(na["appliance"] == "" and na["needs_human"], "no appliance -> escalate")
 check(extract("fridge and washing machine both stopped")["needs_human"], "multiple appliances -> human")
 check(extract("sparks from the geyser switch")["needs_human"], "safety -> human")
 
