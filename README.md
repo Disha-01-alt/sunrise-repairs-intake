@@ -133,11 +133,9 @@ only win on messages whose phrasing the rules don't cover.
 
 ## Time spent
 
-<!-- TODO Disha: fill in your real hours, e.g. "About 4 hours." -->
+About 4 hours.
 
 ## AI use (declared)
-
-<!-- Undeclared AI use fails the project. This section is honest and specific. -->
 
 - **Claude Code (Claude Opus 4.8)** was used to design and write the extractor
   (`extract.py`), the scoring harness (`score.py`), the self-check
@@ -148,9 +146,10 @@ only win on messages whose phrasing the rules don't cover.
   ambiguous judgment calls myself (#10, #11, #16, #18 — booking vs. escalate, and
   leaving #18's day blank), and reviewed and approved every row. Claude drafted
   the straightforward rows from the message text.
-  <!-- Disha: edit this to match exactly how you worked. If you re-decide any rows yourself, say so. Be precise — the call will ask. -->
-- Round 1 note: <!-- Disha: state what the other committer to your Round-1 repo did, or "none — this is solo." -->
+- **Collaboration:** This Round 2 repository is my own individual work — I am the
+  only contributor. (In Round 1 I worked in a two-person team with my teammate
+  Chandan Giri, GitHub handle `RishiGoswami-code`; this Round 2 task is solo.)
 
 ## Demo video
 
-<!-- TODO Disha: paste unlisted YouTube or open Google Drive link (2–3 min, with voice). Show it working, then open extract.py's phone/day grounding and explain it, and explain one message the tool gets wrong (see score.py). -->
+VIDEO_LINK
