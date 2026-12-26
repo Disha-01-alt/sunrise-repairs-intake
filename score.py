@@ -1,0 +1,65 @@
+#!/usr/bin/env python3
+"""Score the extractor against hand-written answers, honestly, per field.
+
+    python score.py                     # uses answers.json + messages.json
+    python score.py answers.json messages.json
+
+Prints a right/wrong table per message and per-field accuracy. Matching rules:
+  - phone, area, preferred_day, appliance, needs_human : exact (normalised)
+  - problem : lenient (either string contains the other, normalised) because
+    free-text phrasing varies; the rule is stated so the score stays honest.
+Blank-vs-blank counts as correct (knowing something is unknown IS the task).
+"""
+import json
+import sys
+
+FIELDS = ["appliance", "problem", "area", "preferred_day", "phone", "needs_human"]
+
+
+def norm(v):
+    if isinstance(v, bool):
+        return v
+    return str(v or "").strip().lower()
+
+
+def match(field, gold, pred):
+    g, p = norm(gold), norm(pred)
+    if field == "problem":
+        if g == "" or p == "":
+            return g == p
+        return g in p or p in g
+    return g == p
+
+
+def main():
+    ans_path = sys.argv[1] if len(sys.argv) > 1 else "answers.json"
+    msg_path = sys.argv[2] if len(sys.argv) > 2 else "messages.json"
+    import extract
+    gold = {a["id"]: a for a in json.load(open(ans_path, encoding="utf-8"))}
+    preds = {r["id"]: r for r in extract.run(msg_path)}
+
+    per_field = {f: [0, 0] for f in FIELDS}  # [correct, total]
+    print(f"{'id':>3}  {'field':<14}  {'hand answer':<28}  {'tool output':<28}  ok")
+    print("-" * 85)
+    for mid in sorted(preds):
+        g, p = gold.get(mid), preds[mid]
+        if g is None:
+            continue
+        for f in FIELDS:
+            ok = match(f, g.get(f), p.get(f))
+            per_field[f][0] += ok
+            per_field[f][1] += 1
+            if not ok:
+                print(f"{mid:>3}  {f:<14}  {str(g.get(f,'')):<28.28}  {str(p.get(f,'')):<28.28}  {'OK' if ok else 'X'}")
+    print("\nPer-field accuracy (honest):")
+    total_c = total_t = 0
+    for f in FIELDS:
+        c, t = per_field[f]
+        total_c += c; total_t += t
+        print(f"  {f:<14} {c}/{t}  ({100*c//t if t else 0}%)")
+    print(f"  {'OVERALL':<14} {total_c}/{total_t}  ({100*total_c//total_t if total_t else 0}%)")
+    print("\n(only mismatches are listed above; everything else matched)")
+
+
+if __name__ == "__main__":
+    main()
