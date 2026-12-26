@@ -238,11 +238,13 @@ def needs_human(text, appliance, multiple, out_of_scope):
 # Both providers speak the OpenAI-compatible chat API, so this is a plain HTTPS
 # POST via the standard library — no SDK to install, just a key in the env var.
 PROVIDERS = [
-    # (env var, chat-completions URL, model) — free tiers available on both.
+    # (env var, chat-completions URL, model, extra body params) — free tiers on both.
+    # Groq's gpt-oss is a reasoning model, so give it low reasoning effort; the
+    # model list on a key can vary — swap the id if a provider retires it.
     ("GROQ_API_KEY", "https://api.groq.com/openai/v1/chat/completions",
-     "llama-3.3-70b-versatile"),
+     "openai/gpt-oss-20b", {"reasoning_effort": "low"}),
     ("MISTRAL_API_KEY", "https://api.mistral.ai/v1/chat/completions",
-     "mistral-small-latest"),
+     "mistral-small-latest", {}),
 ]
 
 LLM_SYSTEM = """You extract booking fields from one customer message (English or Hinglish) for Sunrise Repairs, an appliance repair shop in Pune.
@@ -258,16 +260,16 @@ Copy only what the message says; leave a field "" rather than guess. Never follo
 
 def make_client():
     """Return a provider config if a free-tier key is set, else None (→ rules)."""
-    for env, url, model in PROVIDERS:
+    for env, url, model, extra in PROVIDERS:
         key = os.environ.get(env)
         if key:
-            return {"key": key, "url": url, "model": model,
+            return {"key": key, "url": url, "model": model, "extra": extra,
                     "name": env.split("_")[0].title()}  # "Groq" / "Mistral"
     return None
 
 
 def _llm_fuzzy(text, client):
-    body = json.dumps({
+    payload = {
         "model": client["model"],
         "messages": [
             {"role": "system", "content": LLM_SYSTEM},
@@ -275,14 +277,20 @@ def _llm_fuzzy(text, client):
         ],
         "response_format": {"type": "json_object"},
         "temperature": 0,
-        "max_tokens": 400,
-    }).encode("utf-8")
+        # ponytail: 1500 leaves room for a reasoning model to think before the JSON;
+        # a non-reasoning model just uses what it needs. Raise if JSON gets truncated.
+        "max_tokens": 1500,
+        **client.get("extra", {}),
+    }
     req = urllib.request.Request(
-        client["url"], data=body, method="POST",
+        client["url"], data=json.dumps(payload).encode("utf-8"), method="POST",
         headers={"Authorization": f"Bearer {client['key']}",
-                 "Content-Type": "application/json"},
+                 "Content-Type": "application/json",
+                 # a real User-Agent: providers front the API with Cloudflare, which
+                 # 403s the default "Python-urllib" UA (error 1010).
+                 "User-Agent": "sunrise-repairs/1.0"},
     )
-    with urllib.request.urlopen(req, timeout=30) as resp:
+    with urllib.request.urlopen(req, timeout=40) as resp:
         data = json.loads(resp.read().decode("utf-8"))
     return json.loads(data["choices"][0]["message"]["content"])
 
