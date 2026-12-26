@@ -67,7 +67,36 @@ honest): `phone`, `area`, `preferred_day`, `appliance`, `needs_human` are exact;
 free-text phrasing varies. Blank-vs-blank counts as correct — knowing a field is
 unknown is part of the task.
 
-Current result on the 20 messages (`python score.py`):
+Current result on the 20 messages (`python score.py`).
+
+### Right / wrong for each field (all 20 messages)
+
+✓ = matches my hand answer, ✗ = wrong.
+
+| id | appliance | problem | area | preferred_day | phone | needs_human |
+|----|:--:|:--:|:--:|:--:|:--:|:--:|
+| 1  | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| 2  | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| 3  | ✓ | ✗ | ✓ | ✓ | ✓ | ✓ |
+| 4  | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| 5  | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| 6  | ✗ | ✗ | ✓ | ✓ | ✓ | ✓ |
+| 7  | ✓ | ✗ | ✓ | ✓ | ✓ | ✓ |
+| 8  | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| 9  | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| 10 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| 11 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| 12 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| 13 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| 14 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| 15 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| 16 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| 17 | ✓ | ✗ | ✓ | ✓ | ✓ | ✓ |
+| 18 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| 19 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| 20 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+
+### Per-field totals
 
 | field | accuracy |
 |---|---|
