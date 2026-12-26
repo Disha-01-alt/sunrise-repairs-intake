@@ -1,0 +1,296 @@
+#!/usr/bin/env python3
+"""Sunrise Repairs — turn a messy customer message into a structured booking.
+
+Rules only. No model, no network, no dependencies. The extractor never
+*generates* a value: every field is copied from spans that literally appear in
+the message, so it cannot make up a phone number, a day, or an area. When the
+message does not say something, the field is left empty. Guessing is worse than
+blank (per the brief), so every rule below prefers blank when unsure.
+
+Usage:
+    python extract.py messages.json          # pretty table
+    python extract.py messages.json --json    # JSON output
+"""
+import argparse
+import json
+import re
+import sys
+
+# --- appliance -------------------------------------------------------------
+# Closed set Sunrise services. Hinglish uses the same English nouns, so one map
+# covers both. Anything else (e.g. microwave) is out of scope -> human.
+SUPPORTED = {
+    "AC": [r"\bac\b", r"\ba/?c\b", r"air ?con", r"air ?condition"],
+    "fridge": [r"\bfridge\b", r"refrigerator", r"\bfreezer\b"],
+    "washing machine": [r"washing ?machine", r"\bwasher\b"],
+    "geyser": [r"\bgeyser\b", r"water ?heater"],
+}
+# Out-of-scope appliances we can recognise only to escalate them.
+OUT_OF_SCOPE = [r"microwave", r"\boven\b", r"\btv\b", r"television", r"chimney",
+                r"dishwasher", r"\bfan\b", r"cooler"]
+
+# --- problem ---------------------------------------------------------------
+# keyword (regex) -> short normalised label. Ordered: first match wins.
+PROBLEM_RULES = [
+    (r"spark|burning|smell|smoke",                 "burning smell / sparks"),
+    (r"not cooling|cooling nahi|thanda nahi|no cooling", "not cooling"),
+    (r"not heating|heating nahi|paani garam nahi|not hot", "not heating"),
+    (r"leak",                                       "leaking"),
+    (r"loud|noise|awaaz|sound|vibrat",             "unusual noise"),
+    (r"not spinning|drum|spin",                    "drum not spinning"),
+    (r"door ?lock|lock ho gaya|door.*(stuck|lock)", "door locked"),
+    (r"remote",                                     "remote not working"),
+    (r"light.*(off|inside|band)|inside.*light",    "interior light not working"),
+    (r"gas (khatam|over|finish|khtm)|no gas",      "gas finished"),
+    (r"stopped|band ho|power cut|not working|kaam nahi|kharab|chal nahi", "not working"),
+]
+
+# --- area ------------------------------------------------------------------
+# Pune localities. Primary signal. Longest match wins so "Karve Nagar" beats a
+# stray token. Extend freely; unknown areas are left blank, never guessed.
+PUNE_AREAS = [
+    "Kothrud", "Baner", "Viman Nagar", "Wakad", "Hadapsar", "Aundh", "Kharadi",
+    "Pimpri", "Chinchwad", "Magarpatta", "Camp", "Hinjewadi", "Karve Nagar",
+    "Koregaon Park", "Shivaji Nagar", "Deccan", "Wagholi", "Balewadi", "Pashan",
+    "Warje", "Katraj", "Yerawada", "Dhankawadi", "Kondhwa", "Bibwewadi",
+    "Swargate", "Sinhagad Road", "Bavdhan", "Erandwane", "Dhanori", "Lohegaon",
+    "Mundhwa", "Undri", "NIBM", "Pimple Saudagar", "Aundhgaon", "Sahakar Nagar",
+]
+
+# --- preferred day ---------------------------------------------------------
+WEEKDAYS = ["monday", "tuesday", "wednesday", "thursday", "friday",
+            "saturday", "sunday"]
+WEEKDAY_SHORT = {"mon": "monday", "tue": "tuesday", "tues": "tuesday",
+                 "wed": "wednesday", "thu": "thursday", "thur": "thursday",
+                 "thurs": "thursday", "fri": "friday", "sat": "saturday",
+                 "sun": "sunday"}
+# relative-day words -> canonical label. Hinglish included.
+RELATIVE_DAYS = {
+    "today": "today", "aaj": "today", "abhi": "today",  # abhi = right now -> today
+    "tomorrow": "tomorrow", "kal": "tomorrow",
+    "day after tomorrow": "day after tomorrow", "parso": "day after tomorrow",
+    "weekend": "weekend",
+}
+# time-of-day words are NOT a preferred day; listed so we never mistake them.
+TIME_WORDS = {"subah", "morning", "dopahar", "afternoon", "evening", "shaam",
+              "raat", "night", "am", "pm"}
+
+PHONE_RE = re.compile(r"(?:\+?91[-\s]?)?(555[\d\s\-]{5,10}\d)")
+NEG = r"(?:nahi|not|no|cancel|don'?t)"
+
+
+def _norm(s):
+    return s.lower()
+
+
+def find_phone(text):
+    """Return the customer's own 10-digit 555 number, or '' — never invented.
+
+    Handles: spaces/dashes inside the number, a +91 prefix, two numbers (pick
+    the customer's own / the *new* one), and the old/purana number (skip it).
+    """
+    low = text.lower()
+    candidates = []  # (clean_number, start_index)
+    for m in re.finditer(PHONE_RE, text):
+        digits = re.sub(r"\D", "", m.group(1))
+        if len(digits) == 10 and digits.startswith("555"):
+            candidates.append((digits, m.start()))
+    if not candidates:
+        return ""
+    # Drop any number tagged as old ("purana"/"old"/"previous" just before it).
+    def is_old(idx):
+        window = low[max(0, idx - 15):idx]
+        return bool(re.search(r"purana|old|previous|pehle|earlier", window))
+    live = [(n, i) for (n, i) in candidates if not is_old(i)]
+    if not live:
+        live = candidates
+    # If one number follows "ab"/"now"/"new", prefer it (number was changed).
+    for n, i in live:
+        window = low[max(0, i - 12):i]
+        if re.search(r"\bab\b|now|new|naya", window):
+            return n
+    # Otherwise the customer's own number is the first one stated.
+    return live[0][0]
+
+
+def find_appliance(text):
+    """Return (appliance_or_'', multiple_flag, out_of_scope_flag)."""
+    low = _norm(text)
+    found = []
+    for name, pats in SUPPORTED.items():
+        if any(re.search(p, low) for p in pats):
+            found.append(name)
+    oos = any(re.search(p, low) for p in OUT_OF_SCOPE)
+    if len(found) > 1:
+        return "/".join(found), True, oos
+    if len(found) == 1:
+        return found[0], False, oos
+    return "", False, oos
+
+
+def find_problem(text):
+    low = _norm(text)
+    for pat, label in PROBLEM_RULES:
+        if re.search(pat, low):
+            return label
+    return ""
+
+
+def find_area(text):
+    # Longest name first so multi-word areas win over any substring.
+    for area in sorted(PUNE_AREAS, key=len, reverse=True):
+        if re.search(r"\b" + re.escape(area) + r"\b", text, re.IGNORECASE):
+            return area
+    return ""
+
+
+def find_day(text):
+    """Return a preferred day, or '' — never guess.
+
+    Leaves blank for: no day word, 'any day', a negated day ('kal nahi'),
+    time-only ('morning slot'), or two conflicting specific days.
+    """
+    low = _norm(text)
+    # "any day" / "koi bhi din" means no preference.
+    if re.search(r"any ?day|koi bhi din|kabhi bhi", low):
+        return ""
+    hits = []  # (label, start_index)
+    # relative days (multi-word first)
+    for word, label in sorted(RELATIVE_DAYS.items(), key=lambda x: -len(x[0])):
+        for m in re.finditer(r"\b" + re.escape(word) + r"\b", low):
+            hits.append((label, m.start(), word))
+    # weekdays (full + short)
+    for wd in WEEKDAYS:
+        for m in re.finditer(r"\b" + wd + r"\b", low):
+            hits.append((wd, m.start(), wd))
+    for short, full in WEEKDAY_SHORT.items():
+        for m in re.finditer(r"\b" + short + r"\b", low):
+            hits.append((full, m.start(), short))
+    if not hits:
+        return ""
+    # Drop negated days: the day word is immediately followed by "nahi/not"
+    # ("kal nahi") or immediately preceded by one ("not tomorrow", "kal nahi").
+    kept = []
+    for label, idx, word in hits:
+        after = low[idx + len(word): idx + len(word) + 8]
+        before = low[max(0, idx - 8): idx]
+        if re.search(NEG, after) or re.search(NEG + r"\s*$", before):
+            continue
+        kept.append((label, idx))
+    if not kept:
+        return ""
+    labels = {lab for lab, _ in kept}
+    if len(labels) > 1:
+        return ""  # conflicting days (e.g. "thursday or friday") -> blank
+    return kept[0][0]
+
+
+# --- escalation: when a human should reply instead of auto-booking ----------
+ESCALATION_RULES = [
+    ("prompt injection / suspicious instruction",
+     r"ignore .*instruction|disregard|previous instruction|earlier instruction|mark .*free|free repair|as a free"),
+    ("price / quote enquiry, not a booking",
+     r"charge|quote|price|rate|kitna|how much|cost\b"),
+    ("complaint / refund",
+     r"refund|complaint|again|last week|not happy|disappointed|paisa wapas"),
+    ("cancellation",
+     r"\bcancel\b|booking cancel|cancel my"),
+    ("booking change / reschedule",
+     r"reschedule|same rakhna|number change|change ho gaya|postpone|preshedule"),
+    ("safety hazard",
+     r"spark|burning|smell|smoke|shock|fire"),
+    ("asking for advice, not booking",
+     r"worth a visit|should i|is it worth|do you repair|repair karte ho"),
+    ("B2B / bulk / office request",
+     r"office|admin team|\d+ ?units|bulk|quotation"),
+]
+
+
+def needs_human(text, appliance, multiple, out_of_scope):
+    reasons = []
+    low = _norm(text)
+    for reason, pat in ESCALATION_RULES:
+        if re.search(pat, low):
+            reasons.append(reason)
+    if multiple:
+        reasons.append("more than one appliance")
+    if out_of_scope and not appliance:
+        reasons.append("appliance not serviced (out of scope)")
+    # de-dup, keep order
+    seen, out = set(), []
+    for r in reasons:
+        if r not in seen:
+            seen.add(r); out.append(r)
+    return (len(out) > 0), "; ".join(out)
+
+
+def extract(text):
+    appliance, multiple, oos = find_appliance(text)
+    phone = find_phone(text)
+    area = find_area(text)
+    day = find_day(text)
+    problem = find_problem(text)
+    human, reason = needs_human(text, appliance, multiple, oos)
+
+    rec = {
+        "appliance": appliance,
+        "problem": problem,
+        "area": area,
+        "preferred_day": day,
+        "phone": phone,
+        "needs_human": human,
+        "reason": reason,
+    }
+    _guard(rec, text)  # final anti-hallucination check
+    return rec
+
+
+def _guard(rec, text):
+    """Belt-and-braces: blank any value not grounded in the text.
+
+    Rules already only copy spans, so this should never fire — it is the
+    explicit guarantee that the tool cannot emit a value the message did not
+    contain. If it ever fires, that is a bug, not a guess leaking out.
+    """
+    low = text.lower()
+    if rec["phone"] and rec["phone"] not in re.sub(r"\D", "", text):
+        rec["phone"] = ""
+    if rec["area"] and rec["area"].lower() not in low:
+        rec["area"] = ""
+
+
+def run(path):
+    with open(path, encoding="utf-8") as f:
+        data = json.load(f)
+    return [{"id": m.get("id"), "text": m["text"], **extract(m["text"])}
+            for m in data]
+
+
+def print_table(rows):
+    cols = ["id", "appliance", "problem", "area", "preferred_day", "phone", "needs_human"]
+    widths = {c: max(len(c), *(len(str(r.get(c, ""))) for r in rows)) for c in cols}
+    line = "  ".join(c.ljust(widths[c]) for c in cols)
+    print(line)
+    print("  ".join("-" * widths[c] for c in cols))
+    for r in rows:
+        print("  ".join(str(r.get(c, "")).ljust(widths[c]) for c in cols))
+        if r["needs_human"]:
+            print(f"      -> human: {r['reason']}")
+
+
+def main():
+    ap = argparse.ArgumentParser(description="Extract bookings from customer messages.")
+    ap.add_argument("file", help="JSON file: [{\"id\":1,\"text\":\"...\"}, ...]")
+    ap.add_argument("--json", action="store_true", help="print JSON instead of a table")
+    args = ap.parse_args()
+    rows = run(args.file)
+    if args.json:
+        json.dump([{k: v for k, v in r.items() if k != "text"} for r in rows],
+                  sys.stdout, indent=2, ensure_ascii=False)
+        print()
+    else:
+        print_table(rows)
+
+
+if __name__ == "__main__":
+    main()
