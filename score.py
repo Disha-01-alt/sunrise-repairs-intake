@@ -39,18 +39,38 @@ def main():
     preds = {r["id"]: r for r in extract.run(msg_path)}
 
     per_field = {f: [0, 0] for f in FIELDS}  # [correct, total]
-    print(f"{'id':>3}  {'field':<14}  {'hand answer':<28}  {'tool output':<28}  ok")
-    print("-" * 85)
+    grid = {}       # mid -> {field: bool}
+    mismatches = [] # (mid, field, gold, pred)
     for mid in sorted(preds):
         g, p = gold.get(mid), preds[mid]
         if g is None:
             continue
+        grid[mid] = {}
         for f in FIELDS:
             ok = match(f, g.get(f), p.get(f))
+            grid[mid][f] = ok
             per_field[f][0] += ok
             per_field[f][1] += 1
             if not ok:
-                print(f"{mid:>3}  {f:<14}  {str(g.get(f,'')):<28.28}  {str(p.get(f,'')):<28.28}  {'OK' if ok else 'X'}")
+                mismatches.append((mid, f, g.get(f, ""), p.get(f, "")))
+
+    # Full right/wrong grid: one row per message, right (ok) or wrong (X) per field.
+    short = {"appliance": "appl", "problem": "prob", "area": "area",
+             "preferred_day": "day", "phone": "phone", "needs_human": "human"}
+    print("Right/wrong per field  (ok = correct, X = wrong)\n")
+    print("id   " + "  ".join(f"{short[f]:>5}" for f in FIELDS))
+    print("-" * 46)
+    for mid in sorted(grid):
+        marks = "  ".join(f"{'ok' if grid[mid][f] else 'X':>5}" for f in FIELDS)
+        print(f"{mid:>3}  {marks}")
+
+    # Detail for the wrong ones only.
+    if mismatches:
+        print(f"\n{'id':>3}  {'field':<14}  {'hand answer':<28}  {'tool output':<28}")
+        print("-" * 80)
+        for mid, f, gv, pv in mismatches:
+            print(f"{mid:>3}  {f:<14}  {str(gv):<28.28}  {str(pv):<28.28}")
+
     print("\nPer-field accuracy (honest):")
     total_c = total_t = 0
     for f in FIELDS:
