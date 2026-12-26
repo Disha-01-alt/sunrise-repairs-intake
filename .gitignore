@@ -1,0 +1,13 @@
+# Claude / agent artifacts — never commit
+CLAUDE.md
+.claude/
+AGENTS.md
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# OS
+.DS_Store
