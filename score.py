@@ -78,6 +78,28 @@ def main():
         total_c += c; total_t += t
         print(f"  {f:<14} {c}/{t}  ({100*c//t if t else 0}%)")
     print(f"  {'OVERALL':<14} {total_c}/{total_t}  ({100*total_c//total_t if total_t else 0}%)")
+
+    # Escalation analysis: overall accuracy can hide a safety-routing failure, so
+    # measure needs_human on its own (positive = "send to a human").
+    tp = fp = fn = tn = 0
+    for mid in sorted(preds):
+        g, p = gold.get(mid), preds[mid]
+        if g is None:
+            continue
+        gh, ph = bool(g.get("needs_human")), bool(p.get("needs_human"))
+        tp += gh and ph
+        fp += (not gh) and ph
+        fn += gh and (not ph)
+        tn += (not gh) and (not ph)
+    rec = tp / (tp + fn) if (tp + fn) else 1.0      # of the must-escalate, how many caught
+    prec = tp / (tp + fp) if (tp + fp) else 1.0     # of the escalated, how many should be
+    far = fp / (fp + tn) if (fp + tn) else 0.0      # of the ordinary, how many wrongly escalated
+    print("\nEscalation (needs_human) analysis:")
+    print(f"  should escalate: {tp + fn}   caught: {tp}   missed: {fn}")
+    print(f"  recall (caught / should)        {rec:.0%}")
+    print(f"  precision (right / escalated)   {prec:.0%}")
+    print(f"  false-escalation rate (of ordinary) {far:.0%}")
+
     print("\n(only mismatches are listed above; everything else matched)")
 
 

@@ -52,9 +52,11 @@ python test_extract.py
 Each field is extracted by whichever method is actually better for it:
 
 - **Rules handle the pattern-shaped fields** — `phone` (a `555` + digits
-  pattern) and `appliance` (a closed set of four words). Rules don't *understand*
-  a sentence; they match patterns. For these fields that's exactly right:
-  deterministic, free, and impossible to get "creative" with.
+  pattern) and the serviced `appliance` keywords. Rules don't *understand* a
+  sentence; they match patterns. For these that's exactly right: deterministic,
+  free, and impossible to get "creative" with. (Extraction isn't eligibility: an
+  appliance the shop doesn't service — microwave, dishwasher, even a novel one via
+  the model — is still named, then routed to a human by the service check.)
 - **A free-tier LLM (Groq or Mistral) handles the meaning-heavy fields** —
   `problem`, `area`, `preferred_day`, and the `needs_human` judgment. These need
   actual language understanding: a fault phrased in new words, a Pune locality the
@@ -88,7 +90,7 @@ recall on wordings/areas it doesn't know; that gap is what the AI engine closes.
 | Field | Rule | Never-guess behavior |
 |---|---|---|
 | phone | `555` + 10 digits; strips spaces, `+91`, dashes; skips the *old* number ("purana"), prefers the *new* one ("ab"); for two numbers picks the customer's own (first) | no 555-number → blank |
-| appliance | keyword map for the 4 serviced types (AC / fridge / washing machine / geyser) + Hinglish | unknown/none → blank; >1 → flagged for human |
+| appliance | keyword map for the 4 serviced types (AC / fridge / washing machine / geyser) + Hinglish; also names out-of-scope ones (microwave, dishwasher, …), and the AI engine names novel types | none → blank; not serviced → named + flagged for human; >1 → flagged |
 | problem | keyword → short label (not cooling, leaking, noise, door locked, …) | no symptom match → blank |
 | area | Pune-locality gazetteer, longest match wins ("Karve Nagar" over the decoy) | not in list → blank (not guessed) |
 | preferred_day | weekday / today / tomorrow / parso / kal …; drops negated days ("kal nahi"); blank for "any day", time-only ("morning"), or conflicting days ("thursday or friday") | no clear single day → blank |
@@ -144,6 +146,20 @@ Current result on the 20 messages (`python score.py`).
 | phone | 20/20 (100%) |
 | needs_human | 20/20 (100%) |
 | **overall** | **115/120 (95%)** |
+
+### Escalation (needs_human) analysis
+
+Overall accuracy can hide a safety-routing failure, so `score.py` scores the
+"send to a human" decision on its own. On the 20 (10 should escalate):
+
+| metric | value |
+|---|---|
+| recall (of must-escalate, caught) | 10/10 (100%) |
+| precision (of escalated, correct) | 100% |
+| false-escalation rate (of ordinary msgs) | 0% |
+
+Nothing that needed a human was missed, and no ordinary booking was needlessly
+sent to a person.
 
 The 5 misses, honestly:
 

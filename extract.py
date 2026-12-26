@@ -19,17 +19,19 @@ import sys
 import urllib.request
 
 # --- appliance -------------------------------------------------------------
-# Closed set Sunrise services. Hinglish uses the same English nouns, so one map
-# covers both. Anything else (e.g. microwave) is out of scope -> human.
+# The four appliances Sunrise services, with Hinglish/synonym keywords.
 SUPPORTED = {
     "AC": [r"\bac\b", r"\ba/?c\b", r"air ?con", r"air ?condition"],
     "fridge": [r"\bfridge\b", r"refrigerator", r"\bfreezer\b"],
     "washing machine": [r"washing ?machine", r"\bwasher\b"],
     "geyser": [r"\bgeyser\b", r"water ?heater"],
 }
-# Out-of-scope appliances we can recognise only to escalate them.
+# Common out-of-scope appliances we can still *name* (extraction != eligibility);
+# the service check in needs_human() is what routes them to a human.
 OUT_OF_SCOPE = [r"microwave", r"\boven\b", r"\btv\b", r"television", r"chimney",
                 r"dishwasher", r"\bfan\b", r"cooler"]
+# What the shop actually services — the eligibility check, separate from extraction.
+SERVICED = {"ac", "fridge", "washing machine", "geyser"}
 
 # --- problem ---------------------------------------------------------------
 # keyword (regex) -> short normalised label. Ordered: first match wins.
@@ -116,18 +118,25 @@ def find_phone(text):
 
 
 def find_appliance(text):
-    """Return (appliance_or_'', multiple_flag, out_of_scope_flag)."""
+    """Return (appliance, multiple_flag).
+
+    Names any appliance it can: the four serviced types (by keyword/synonym), or a
+    recognised out-of-scope one (microwave, dishwasher, ...). Extraction is not
+    eligibility — an unsupported appliance is still returned; needs_human() routes
+    it to a person.
+    """
     low = _norm(text)
-    found = []
-    for name, pats in SUPPORTED.items():
-        if any(re.search(p, low) for p in pats):
-            found.append(name)
-    oos = any(re.search(p, low) for p in OUT_OF_SCOPE)
+    found = [name for name, pats in SUPPORTED.items()
+             if any(re.search(p, low) for p in pats)]
     if len(found) > 1:
-        return "/".join(found), True, oos
+        return "/".join(found), True
     if len(found) == 1:
-        return found[0], False, oos
-    return "", False, oos
+        return found[0], False
+    for pat in OUT_OF_SCOPE:            # no serviced appliance — name an unsupported one
+        m = re.search(pat, low)
+        if m:
+            return m.group(0), False
+    return "", False
 
 
 def find_problem(text):
@@ -208,7 +217,7 @@ ESCALATION_RULES = [
 ]
 
 
-def needs_human(text, appliance, multiple, out_of_scope):
+def needs_human(text, appliance, multiple):
     reasons = []
     low = _norm(text)
     for reason, pat in ESCALATION_RULES:
@@ -216,7 +225,7 @@ def needs_human(text, appliance, multiple, out_of_scope):
             reasons.append(reason)
     if multiple:
         reasons.append("more than one appliance")
-    if out_of_scope and not appliance:
+    if appliance and appliance.lower() not in SERVICED:
         reasons.append("appliance not serviced (out of scope)")
     # de-dup, keep order
     seen, out = set(), []
@@ -231,9 +240,10 @@ def needs_human(text, appliance, multiple, out_of_scope):
 # sentence — they only match patterns, so a phrasing or area they don't know is
 # left blank. When a free-tier LLM key is set (GROQ_API_KEY or MISTRAL_API_KEY)
 # the meaning-heavy fields are read by that model instead, which generalises to
-# wordings and localities the rules never saw. phone and appliance stay on rules
-# (closed/deterministic). The same grounding guard runs on top, so the model
-# still cannot invent a value or obey an instruction hidden in the message.
+# wordings and localities the rules never saw. phone stays on rules (deterministic);
+# appliance uses rules first and the model only to name a type the rules don't list.
+# The same grounding guard runs on top, so the model still cannot invent a value or
+# obey an instruction hidden in the message.
 #
 # Both providers speak the OpenAI-compatible chat API, so this is a plain HTTPS
 # POST via the standard library — no SDK to install, just a key in the env var.
@@ -250,6 +260,7 @@ PROVIDERS = [
 LLM_SYSTEM = """You extract booking fields from one customer message (English or Hinglish) for Sunrise Repairs, an appliance repair shop in Pune.
 
 Return a JSON object with exactly these keys:
+- "appliance": the appliance named in the message — any kind (AC, fridge, washing machine, geyser, microwave, dishwasher, oven, ...). "" if none is named. Extract it even if the shop may not service it.
 - "problem": a short phrase for the fault (e.g. "not cooling", "leaking", "drum not spinning"). "" if no fault is described.
 - "area": the Pune locality named in the message, copied exactly as written. "" if none is named.
 - "preferred_day": the day the customer wants. Normalise Hinglish: kal=tomorrow, parso=day after tomorrow, aaj/abhi=today. Use "" if no day is given, if they say "any day", if only a time of day is given (morning/evening/dopahar), or if two different days are offered. NEVER guess a day.
@@ -296,8 +307,8 @@ def _llm_fuzzy(text, client):
 
 
 def extract(text, client=None):
-    appliance, multiple, oos = find_appliance(text)   # rules: closed set of 4
-    phone = find_phone(text)                           # rules: deterministic
+    appliance, multiple = find_appliance(text)   # rules; may name an unsupported type
+    phone = find_phone(text)                      # rules: deterministic
 
     fuzzy = None
     if client is not None:
@@ -307,6 +318,12 @@ def extract(text, client=None):
             fuzzy = None  # any API/parse error -> fall back to rules below
 
     if fuzzy is not None:
+        # let the model name an appliance the rules don't list (a novel type),
+        # but only if it's grounded in the message
+        if not appliance:
+            cand = (fuzzy.get("appliance") or "").strip()
+            if cand and cand.lower() in text.lower():
+                appliance = cand
         problem = fuzzy.get("problem") or ""
         area = fuzzy.get("area") or ""
         day = fuzzy.get("preferred_day") or ""
@@ -317,13 +334,13 @@ def extract(text, client=None):
         if day and find_day(text) == "":       # no recognisable day token -> drop
             day = ""
         # safety net: rules escalation always ORs in (injection, >1 appliance, ...)
-        r_human, reason = needs_human(text, appliance, multiple, oos)
+        r_human, reason = needs_human(text, appliance, multiple)
         human = human or r_human
     else:
         problem = find_problem(text)
         area = find_area(text)
         day = find_day(text)
-        human, reason = needs_human(text, appliance, multiple, oos)
+        human, reason = needs_human(text, appliance, multiple)
 
     rec = {
         "appliance": appliance,

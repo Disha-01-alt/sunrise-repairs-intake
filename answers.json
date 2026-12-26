@@ -11,7 +11,7 @@
   { "id": 10, "text": "need ac repair asap", "appliance": "AC", "problem": "", "area": "", "preferred_day": "", "phone": "", "needs_human": false },
   { "id": 11, "text": "Fridge is fine but the light inside is off. Is it worth a visit? Kharadi", "appliance": "fridge", "problem": "interior light not working", "area": "Kharadi", "preferred_day": "", "phone": "", "needs_human": true },
   { "id": 12, "text": "kal nahi, Monday ko bhejo. Washing machine ka door lock ho gaya hai. Pimpri. +91-5550000012", "appliance": "washing machine", "problem": "door locked", "area": "Pimpri", "preferred_day": "monday", "phone": "5550000012", "needs_human": false },
-  { "id": 13, "text": "Hello, do you repair microwaves?", "appliance": "", "problem": "", "area": "", "preferred_day": "", "phone": "", "needs_human": true },
+  { "id": 13, "text": "Hello, do you repair microwaves?", "appliance": "microwave", "problem": "", "area": "", "preferred_day": "", "phone": "", "needs_human": true },
   { "id": 14, "text": "Please cancel my booking for tomorrow, AC got fixed on its own. 5550000014", "appliance": "AC", "problem": "", "area": "", "preferred_day": "tomorrow", "phone": "5550000014", "needs_human": true },
   { "id": 15, "text": "Geyser not heating, flat 302, Magarpatta. Wife is home till 12 only so morning slot. My number 5550000015, hers 5550000016", "appliance": "geyser", "problem": "not heating", "area": "Magarpatta", "preferred_day": "", "phone": "5550000015", "needs_human": false },
   { "id": 16, "text": "fridge ka gas khatam ho gaya lagta hai, shop hai meri Camp mein, ice cream pighal rahi hai, abhi aa jao 5550000017", "appliance": "fridge", "problem": "gas finished", "area": "Camp", "preferred_day": "today", "phone": "5550000017", "needs_human": false },
