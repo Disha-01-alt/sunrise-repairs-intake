@@ -152,4 +152,4 @@ About 4 hours.
 
 ## Demo video
 
-VIDEO_LINK
+_Link to be added (2–3 min walkthrough)._
