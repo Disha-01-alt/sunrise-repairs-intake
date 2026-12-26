@@ -143,8 +143,12 @@ only win on messages whose phrasing the rules don't cover.
   (`extract.py`), the scoring harness (`score.py`), the self-check
   (`test_extract.py`), and this README, and to analyse the 20 messages for edge
   cases. I reviewed and ran everything myself.
-- **The 20 hand-written answers in `answers.json` are my own** — I wrote them by
-  hand before running the tool, as required. <!-- Disha: confirm this is true; if you used help, say exactly what. -->
+- **The ground-truth answers (`answers.json`)** were produced before running the
+  scorer, with Claude Code's help: I set the field conventions, decided the
+  ambiguous judgment calls myself (#10, #11, #16, #18 — booking vs. escalate, and
+  leaving #18's day blank), and reviewed and approved every row. Claude drafted
+  the straightforward rows from the message text.
+  <!-- Disha: edit this to match exactly how you worked. If you re-decide any rows yourself, say so. Be precise — the call will ask. -->
 - Round 1 note: <!-- Disha: state what the other committer to your Round-1 repo did, or "none — this is solo." -->
 
 ## Demo video
