@@ -11,3 +11,7 @@ venv/
 
 # OS
 .DS_Store
+
+# Secrets — never commit
+.env
+*.env
