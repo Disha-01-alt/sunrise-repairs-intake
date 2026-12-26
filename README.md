@@ -17,22 +17,23 @@ python extract.py messages.json --json     # JSON output
 
 Works on **any** file in the same format: `[{"id": 1, "text": "..."}, ...]`.
 
-### Turn the AI engine on
+### Turn the AI engine on (free tier)
 
-The meaning-heavy fields can be handled by **Claude Haiku** instead of the
-rules. Install the SDK and set the key (read from an environment variable, as
-the brief requires):
+The meaning-heavy fields can be handled by a free-tier LLM instead of the rules.
+It uses **Groq** or **Mistral** (whichever key is set) over plain HTTPS — **no
+package to install**, just a key in an environment variable (as the brief
+requires). Both have free tiers.
 
 ```bash
-pip install -r requirements.txt
-export ANTHROPIC_API_KEY=sk-ant-...        # never committed to the repo
-python extract.py messages.json            # now uses AI + rules guard
-python extract.py messages.json --rules    # force the offline rules engine
+export GROQ_API_KEY=...                     # get a free key at console.groq.com
+# or:  export MISTRAL_API_KEY=...           # free key at console.mistral.ai
+python extract.py messages.json             # now uses AI + rules guard
+python extract.py messages.json --rules     # force the offline rules engine
 ```
 
-The first line of output (`# engine: ...`) says which engine ran. If the key or
-SDK is missing, it falls back to the rules engine automatically, so the command
-always works.
+The first line of output (`# engine: ...`) says which engine ran. If no key is
+set, it falls back to the rules engine automatically, so the command always
+works. Keys are read from the environment and never committed.
 
 Score the tool against the hand-written answers:
 
@@ -54,13 +55,13 @@ Each field is extracted by whichever method is actually better for it:
   pattern) and `appliance` (a closed set of four words). Rules don't *understand*
   a sentence; they match patterns. For these fields that's exactly right:
   deterministic, free, and impossible to get "creative" with.
-- **Claude Haiku handles the meaning-heavy fields** — `problem`, `area`,
-  `preferred_day`, and the `needs_human` judgment. These need actual language
-  understanding: a fault phrased in new words, a Pune locality the rules never
-  saw, or deciding whether a message is really a booking. Rules can only match
-  wordings I anticipated; the model generalises to ones I didn't — which matters
-  for the unseen test messages.
-- **If no API key is set, the rules engine does every field** (see "Rules-only
+- **A free-tier LLM (Groq or Mistral) handles the meaning-heavy fields** —
+  `problem`, `area`, `preferred_day`, and the `needs_human` judgment. These need
+  actual language understanding: a fault phrased in new words, a Pune locality the
+  rules never saw, or deciding whether a message is really a booking. Rules can
+  only match wordings I anticipated; the model generalises to ones I didn't —
+  which matters for the unseen test messages.
+- **If no LLM key is set, the rules engine does every field** (see "Rules-only
   fallback" below). So the tool always runs; AI just raises the ceiling.
 
 Two safety properties hold in **both** modes:
@@ -166,15 +167,16 @@ a human without being obeyed (#19).
 
 - **Rules engine (default): $0.** No tokens, no API calls — 1,000 messages or
   1,000,000, the only cost is CPU time (well under a second for 20).
-- **AI engine (`ANTHROPIC_API_KEY` set): ≈ $0.68 per 1,000.** It makes one
-  Claude Haiku 4.5 call per message ($1.00 / MTok input, $5.00 / MTok output).
-  Estimate per message: ~380 input tokens (system prompt + message) + ~60 output
-  tokens.
-  - input: 380 × 1,000 = 380K tokens → **$0.38**
-  - output: 60 × 1,000 = 60K tokens → **$0.30**
-  - **≈ $0.68 per 1,000 messages**
+- **AI engine (Groq / Mistral free tier): $0 within the free tier.** One call per
+  message, ~380 input + ~60 output tokens each ≈ 440K tokens for 1,000 messages —
+  comfortably inside Groq's and Mistral's free daily limits, so 1,000 messages is
+  effectively free.
+- **If you exceed the free tier**, paid rates on these open models are tiny —
+  e.g. Groq Llama-3.3-70B is roughly $0.59 / MTok in, $0.79 / MTok out, so
+  1,000 messages ≈ 380K in + 60K out ≈ **$0.27**. (A frontier model like Claude
+  Haiku would be ≈ $0.68 for the same.)
 
-So AI costs under a rupee per thousand here and raises recall on unfamiliar
+So the AI path is free-to-near-free and raises recall on unfamiliar
 phrasings/areas; rules cost nothing and can't hallucinate. The hybrid uses each
 where it's strongest.
 
@@ -192,8 +194,10 @@ where it's strongest.
   phrasing could pick the wrong one.
 - **No separate time-of-day field** — "morning"/"dopahar" are recognised as *not*
   a day (so day stays blank) but aren't captured anywhere.
-- The AI path needs `pip install -r requirements.txt` and `ANTHROPIC_API_KEY`;
-  without them the tool silently uses rules (by design, so it always runs).
+- The AI path just needs `GROQ_API_KEY` or `MISTRAL_API_KEY` in the environment
+  (no package install); without a key the tool silently uses rules (by design, so
+  it always runs). Model names in `PROVIDERS` may need updating if a provider
+  retires one.
 
 ## Time spent
 
@@ -205,6 +209,9 @@ About 4 hours.
   (`extract.py`), the scoring harness (`score.py`), the self-check
   (`test_extract.py`), and this README, and to analyse the 20 messages for edge
   cases. I reviewed and ran everything myself.
+- **At runtime, the optional AI engine** calls a free-tier LLM — **Groq**
+  (Llama 3.3) or **Mistral**, whichever key is set — over plain HTTPS for the
+  meaning-heavy fields. The default rules engine uses no model.
 - **The ground-truth answers (`answers.json`)** were produced before running the
   scorer, with Claude Code's help: I set the field conventions, decided the
   ambiguous judgment calls myself (#10, #11, #16, #18 — booking vs. escalate, and
