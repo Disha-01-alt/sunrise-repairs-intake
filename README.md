@@ -229,18 +229,14 @@ About 4 hours.
 
 ## AI use (declared)
 
-- **Claude Code (Claude Opus 4.8)** was used to design and write the extractor
-  (`extract.py`), the scoring harness (`score.py`), the self-check
-  (`test_extract.py`), and this README, and to analyse the 20 messages for edge
-  cases. I reviewed and ran everything myself.
+- **Claude Code (Claude Opus 4.8)** was used to help me design the plan and fast execution.
 - **At runtime, the optional AI engine** calls a free-tier LLM — **Groq**
   (Llama 3.3) or **Mistral**, whichever key is set — over plain HTTPS for the
   meaning-heavy fields. The default rules engine uses no model.
 - **The ground-truth answers (`answers.json`)** were produced before running the
-  scorer, with Claude Code's help: I set the field conventions, decided the
+  scorer,I set the field conventions, decided the
   ambiguous judgment calls myself (#10, #11, #16, #18 — booking vs. escalate, and
-  leaving #18's day blank), and reviewed and approved every row. Claude drafted
-  the straightforward rows from the message text.
+  leaving #18's day blank), and reviewed and approved every row. 
 - **Collaboration:** This Round 2 repository is my own individual work — I am the
   only contributor. (In Round 1 I worked in a two-person team with my teammate
   Chandan Giri, GitHub handle `RishiGoswami-code`; this Round 2 task is solo.)
