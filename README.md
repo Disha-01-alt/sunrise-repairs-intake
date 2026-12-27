@@ -243,4 +243,4 @@ About 4 hours.
 
 ## Demo video
 
-_Link to be added (2–3 min walkthrough)._
+[Watch the 2–3 minute demo](https://drive.google.com/file/d/1zl_SVvR_oGatmolbR-e_5XX3fL-Dqox-/view?usp=drive_link)
